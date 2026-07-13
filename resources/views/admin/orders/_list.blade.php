@@ -65,13 +65,13 @@
                                 <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#updatePaymentModal{{ $order->id }}" title="Update Status">
                                     Edit
                                 </button>
-                                <form action="{{ route('admin.orders.destroy', $order) }}" method="POST" style="display:inline;">
+                                {{-- <form action="{{ route('admin.orders.destroy', $order) }}" method="POST" style="display:inline;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-danger" onclick="return confirm('Yakin hapus pesanan ini?')" title="Hapus">
                                         Hapus
                                     </button>
-                                </form>
+                                </form> --}}
                             </div>
                         </td>
                     </tr>

@@ -22,8 +22,8 @@ class CustomerLoginController extends Controller
     public function customerLogin(Request $request)
     {
         $request->validate([
-            'table_number' => 'required|string',
-            'name' => 'required|string|max:255',
+            'table_number' => 'required|integer',
+            'name' => 'required|string|max:255|alpha',
         ]);
 
         $table = Table::where('table_number', $request->table_number)->first();

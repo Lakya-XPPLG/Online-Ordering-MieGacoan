@@ -2,12 +2,23 @@
 
 @section('content')
 <div class="container py-4 pb-6">
+    @if(session('success'))
+        <div class="alert alert-success" role="alert">
+            {{ session('success') }}
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger" role="alert">
+            {{ session('error') }}
+        </div>
+    @endif
     <div class="row justify-content-center g-3 mx-auto" id="menuContainer" style="max-width: 1200px;">
         @forelse($menus as $menu)
             <div class="col-6 col-sm-6 col-md-5 mb-4 menu-item"
                  data-menu-id="{{ $menu->id }}"
                  data-menu-name="{{ $menu->nama_produk }}"
                  data-menu-price="{{ (int) $menu->harga }}"
+                 data-menu-stock="{{ $menu->stok }}"
                  data-menu-spicy="{{ $menu->has_spice_levels ? '1' : '0' }}">
                 <div class="card h-100 shadow-sm {{ $menu->is_available ? '' : 'opacity-50' }}">
                     @if($menu->foto)
@@ -56,6 +67,7 @@
                                         data-menu-id="{{ $menu->id }}"
                                         data-menu-name="{{ $menu->nama_produk }}"
                                         data-menu-price="{{ (int) $menu->harga }}"
+                                        data-menu-stock="{{ $menu->stok }}"
                                         data-menu-spicy="{{ $menu->has_spice_levels ? '1' : '0' }}">
                                     ➕ Tambah
                                 </button>
@@ -187,12 +199,60 @@ document.addEventListener('DOMContentLoaded', function() {
             menu_id: target.dataset.menuId,
             nama_produk: target.dataset.menuName,
             harga: parseInt(target.dataset.menuPrice, 10) || 0,
+            stok: parseInt(target.dataset.menuStock || '0', 10),
             has_spice_levels: target.dataset.menuSpicy === '1',
         };
     }
 
+    function getMenuStock(menuId) {
+        const menuCard = document.querySelector(`.menu-item[data-menu-id="${menuId}"]`);
+        if (!menuCard) {
+            const fallbackButton = document.querySelector(`button.add-to-cart[data-menu-id="${menuId}"]`);
+            return fallbackButton ? parseInt(fallbackButton.dataset.menuStock || '0', 10) : 0;
+        }
+
+        const stockFromCard = parseInt(menuCard.dataset.menuStock || '0', 10);
+        if (!Number.isNaN(stockFromCard)) {
+            return stockFromCard;
+        }
+
+        const addButton = menuCard.querySelector('button.add-to-cart');
+        if (addButton) {
+            const stockFromButton = parseInt(addButton.dataset.menuStock || '0', 10);
+            if (!Number.isNaN(stockFromButton)) {
+                return stockFromButton;
+            }
+        }
+
+        return 0;
+    }
+
     function loadCart() {
         const cart = JSON.parse(localStorage.getItem('cart') || '{}');
+        let needsSave = false;
+
+        for (const cartKey in cart) {
+            if (!Object.prototype.hasOwnProperty.call(cart, cartKey)) {
+                continue;
+            }
+            const item = cart[cartKey];
+            if (!item || !item.menu_id) {
+                continue;
+            }
+
+            const menuCard = document.querySelector(`.menu-item[data-menu-id="${item.menu_id}"]`);
+            const isSpicyMenu = item.has_spice_levels || (menuCard ? menuCard.dataset.menuSpicy === '1' : false);
+
+            if (isSpicyMenu && item.spice_level === undefined) {
+                item.spice_level = null;
+                needsSave = true;
+            }
+        }
+
+        if (needsSave) {
+            localStorage.setItem('cart', JSON.stringify(cart));
+        }
+
         updateCartDisplay();
         return cart;
     }
@@ -203,9 +263,54 @@ document.addEventListener('DOMContentLoaded', function() {
         renderCartModal();
     }
 
+    function validateCartItem(item) {
+        const menuCard = document.querySelector(`.menu-item[data-menu-id="${item.menu_id}"]`);
+        const isSpicyMenu = item.has_spice_levels || (menuCard ? menuCard.dataset.menuSpicy === '1' : false);
+
+        if (isSpicyMenu && (item.spice_level === undefined || item.spice_level === null || item.spice_level === '')) {
+            return `Menu ${item.nama_produk} memerlukan level kepedasan. Silakan hapus dan tambahkan kembali dengan memilih level pedas.`;
+        }
+
+        if (isSpicyMenu && (!Number.isInteger(item.spice_level) && !/^[1-8]$/.test(String(item.spice_level)))) {
+            return `Level kepedasan untuk menu ${item.nama_produk} tidak valid.`;
+        }
+
+        const stock = getMenuStock(item.menu_id);
+        if ((item.jumlah || 0) > stock) {
+            return `Stok tidak mencukupi untuk ${item.nama_produk}. Tersisa ${stock}.`;
+        }
+
+        return null;
+    }
+
+    function validateCart(cart) {
+        for (const cartKey in cart) {
+            if (!Object.prototype.hasOwnProperty.call(cart, cartKey)) {
+                continue;
+            }
+            const item = cart[cartKey];
+            if (!item || !item.menu_id) {
+                continue;
+            }
+            const errorMessage = validateCartItem(item);
+            if (errorMessage) {
+                return errorMessage;
+            }
+        }
+        return null;
+    }
+
     function addMenuToCart(menuPayload, spiceLevel = null) {
         const cart = JSON.parse(localStorage.getItem('cart') || '{}');
         const cartKey = createCartKey(menuPayload.menu_id, spiceLevel);
+
+        const currentQuantity = cart[cartKey]?.jumlah || 0;
+        const stock = getMenuStock(menuPayload.menu_id);
+
+        if (currentQuantity + 1 > stock) {
+            alert(`Stok tidak mencukupi untuk ${menuPayload.nama_produk}. Tersisa ${stock}.`);
+            return;
+        }
 
         if (!cart[cartKey]) {
             cart[cartKey] = {
@@ -214,10 +319,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 nama_produk: menuPayload.nama_produk,
                 harga: menuPayload.harga,
                 spice_level: spiceLevel,
+                has_spice_levels: menuPayload.has_spice_levels,
             };
         }
 
         cart[cartKey].jumlah += 1;
+        cart[cartKey].spice_level = spiceLevel;
+        cart[cartKey].has_spice_levels = menuPayload.has_spice_levels;
         saveCart(cart);
     }
 
@@ -239,7 +347,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function buildCartItemRow(cartKey, item) {
-        const spiceLabel = item.spice_level ? `<div class="text-muted mb-1">Level Pedas: ${item.spice_level}</div>` : '';
+        const spiceLabel = item.spice_level ? `<div class="text-muted mb-1">Level Pedas: ${item.spice_level}</div>` : (item.spice_level === null ? `<div class="text-danger mb-1">Level pedas belum dipilih</div>` : '');
 
         return `
             <div class="list-group-item cart-item-row d-flex flex-column flex-md-row justify-content-between align-items-start gap-3">
@@ -288,6 +396,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const cart = JSON.parse(localStorage.getItem('cart') || '{}');
         if (!cart[cartKey]) {
             return;
+        }
+
+        if (delta > 0) {
+            const item = cart[cartKey];
+            const stock = getMenuStock(item.menu_id);
+            if (item.jumlah + 1 > stock) {
+                alert(`Stok tidak mencukupi untuk ${item.nama_produk}. Tersisa ${stock}.`);
+                return;
+            }
         }
 
         cart[cartKey].jumlah = Math.max(0, cart[cartKey].jumlah + delta);
@@ -345,7 +462,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     addButton.className = 'btn btn-primary w-100 add-to-cart';
                     addButton.disabled = false;
                     addButton.dataset.menuSpicy = menuData.has_spice_levels ? '1' : '0';
+                    addButton.dataset.menuStock = menuData.stok;
                     addButton.textContent = '➕ Tambah';
+                }
+                if (menuCard) {
+                    menuCard.dataset.menuStock = menuData.stok;
                 }
             } else if (addButton) {
                 card.classList.add('opacity-50');
@@ -434,6 +555,12 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
+        const validationError = validateCart(cart);
+        if (validationError) {
+            alert(validationError);
+            return;
+        }
+
         renderCartModal();
         cartModal.show();
     });
@@ -468,6 +595,12 @@ document.addEventListener('DOMContentLoaded', function() {
         if (Object.keys(cart).length === 0) {
             alert('Keranjang Anda masih kosong!');
             cartModal.hide();
+            return;
+        }
+
+        const validationError = validateCart(cart);
+        if (validationError) {
+            alert(validationError);
             return;
         }
 

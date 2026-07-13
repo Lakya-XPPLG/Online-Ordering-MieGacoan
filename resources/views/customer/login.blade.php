@@ -24,7 +24,7 @@
                         @csrf
 
                         <div class="mb-3 form-floating">
-                            <input id="table_number" type="text" class="form-control form-control-lg @error('table_number') is-invalid @enderror" name="table_number" value="{{ old('table_number') }}" required autofocus placeholder="Nomor Meja">
+                            <input id="table_number" type="number" class="form-control form-control-lg @error('table_number') is-invalid @enderror" name="table_number" value="{{ old('table_number') }}" required autofocus placeholder="Nomor Meja">
                             <label for="table_number">Nomor Meja</label>
                             @error('table_number')
                                 <div class="invalid-feedback">{{ $message }}</div>

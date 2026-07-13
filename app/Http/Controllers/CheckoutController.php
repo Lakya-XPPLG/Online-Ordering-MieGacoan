@@ -46,6 +46,10 @@ class CheckoutController extends Controller
                 $resolvedMenuId = $item['menu_id'] ?? $menuId;
                 $menu = Menu::find($resolvedMenuId);
                 if ($menu && isset($item['jumlah']) && $item['jumlah'] > 0) {
+                    if ($item['jumlah'] > $menu->stok) {
+                        return redirect('/menu')->with('error', 'Stok tidak mencukupi untuk ' . $menu->nama_produk . '. Tersisa: ' . $menu->stok . ', jumlah di keranjang: ' . $item['jumlah']);
+                    }
+
                     $subtotal = $menu->harga * $item['jumlah'];
                     $totalHarga += $subtotal;
                     $cartItems[] = [
@@ -113,11 +117,14 @@ class CheckoutController extends Controller
                 $resolvedMenuId = $item['menu_id'] ?? $menuId;
                 $menu = Menu::find($resolvedMenuId);
                 if ($menu && isset($item['jumlah']) && $item['jumlah'] > 0) {
-                    $spiceLevel = $item['spice_level'] ?? null;
+                    if ($item['jumlah'] > $menu->stok) {
+                        return $this->insufficientStockResponse($request, $menu, $item['jumlah']);
+                    }
 
+                    $spiceLevel = $item['spice_level'] ?? null;
                     if ($menu->has_spice_levels) {
                         if (!is_numeric($spiceLevel) || (int) $spiceLevel < 1 || (int) $spiceLevel > 8) {
-                            throw new \InvalidArgumentException('Level kepedasan untuk menu ' . $menu->nama_produk . ' tidak valid.');
+                            return $this->invalidSpiceLevelResponse($request, $menu);
                         }
                         $spiceLevel = (int) $spiceLevel;
                     } else {
@@ -193,5 +200,27 @@ class CheckoutController extends Controller
             }
             return redirect('/menu')->with('error', 'Terjadi kesalahan saat membuat pesanan: ' . $e->getMessage());
         }
+    }
+
+    private function insufficientStockResponse(Request $request, Menu $menu, int $quantity)
+    {
+        $message = 'Stok tidak mencukupi untuk ' . $menu->nama_produk . '. Tersisa: ' . $menu->stok . ', jumlah diminta: ' . $quantity . '.';
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => false, 'message' => $message], 422);
+        }
+
+        return redirect('/menu')->with('error', $message);
+    }
+
+    private function invalidSpiceLevelResponse(Request $request, Menu $menu)
+    {
+        $message = 'Level kepedasan untuk menu ' . $menu->nama_produk . ' tidak valid.';
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => false, 'message' => $message], 422);
+        }
+
+        return redirect('/menu')->with('error', $message);
     }
 }
